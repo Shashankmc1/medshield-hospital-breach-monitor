@@ -1,0 +1,450 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>MedShield Security &amp; Breach Forensics Dashboard</title>
+    <style>
+        body { font-family: Arial, sans-serif; background: #0b1120; color: #e2e8f0; padding: 20px; margin: 0; }
+        .topbar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
+        h1 { color: #38bdf8; margin: 0; font-size: 22px; }
+        .verdict { border-radius: 10px; padding: 14px 18px; margin-bottom: 16px; border: 1px solid #334155; }
+        .verdict h2 { margin: 0 0 4px 0; font-size: 18px; }
+        .verdict p { margin: 0; font-size: 13px; }
+        .SAFE { background: #052e16; border-color: #22c55e; color: #bbf7d0; }
+        .ATTACKS_BLOCKED { background: #451a03; border-color: #f59e0b; color: #fde68a; }
+        .BREACH_ALERT { background: #450a0a; border-color: #ef4444; color: #fecaca; animation: pulse 1.4s infinite; }
+        @keyframes pulse { 50% { opacity: 0.78; } }
+        .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(135px, 1fr)); gap: 12px; margin-bottom: 16px; }
+        .kpi { background: #1e293b; border: 1px solid #334155; border-radius: 8px; padding: 12px; }
+        .kpi .label { font-size: 10px; color: #94a3b8; text-transform: uppercase; }
+        .kpi .val { font-size: 22px; font-weight: bold; color: #f8fafc; margin-top: 4px; }
+        .kpi.warn .val { color: #fb923c; }
+        .kpi.crit .val { color: #f87171; }
+        .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
+        @media (max-width: 960px) { .grid { grid-template-columns: 1fr; } }
+        .card { background: #1e293b; padding: 16px; border-radius: 8px; border: 1px solid #334155; margin-bottom: 16px; }
+        .grid .card { margin-bottom: 0; }
+        .card h3 { margin: 0 0 10px 0; color: #e0f2fe; font-size: 15px; }
+        .scroll { max-height: 290px; overflow-y: auto; }
+        table { width: 100%; border-collapse: collapse; font-size: 12px; }
+        th, td { padding: 7px 8px; border-bottom: 1px solid #334155; text-align: left; vertical-align: top; }
+        th { position: sticky; top: 0; background: #0f172a; color: #94a3b8; }
+        .status-ok { color: #4ade80; font-weight: bold; }
+        .status-bad { color: #f87171; font-weight: bold; }
+        .CRITICAL, .BREACH_ALERT-tag, .WRONG_PASSWORD, .UNKNOWN_EMAIL, .BLOCKED_IP, .LOCKED_ACCOUNT { color: #f87171; font-weight: bold; }
+        .HIGH, .BLOCKED-tag { color: #fb923c; font-weight: bold; }
+        .MEDIUM, .WARNING-tag { color: #facc15; }
+        .INFO, .SUCCESS { color: #4ade80; font-weight: bold; }
+        button, a.btn { padding: 6px 10px; background: #0284c7; color: white; border: none; border-radius: 4px; cursor: pointer; font-size: 12px; text-decoration: none; display: inline-block; margin-right: 4px; margin-bottom: 4px; }
+        button.danger, a.danger { background: #dc2626; }
+        button.ok { background: #10b981; }
+        button.warn { background: #d97706; }
+        button.filter { background: #334155; }
+        button.filter.active { background: #0284c7; }
+        .badge-unread { background: #dc2626; color: #fff; border-radius: 999px; padding: 2px 7px; font-size: 11px; margin-left: 4px; font-weight: bold; }
+        .filter-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 10px; }
+        input.search { width: 250px; padding: 6px 10px; background: #0f172a; border: 1px solid #334155; color: #f8fafc; border-radius: 5px; font-size: 12px; }
+        .pill-bad { background: #7f1d1d; color: #fecaca; padding: 2px 6px; border-radius: 4px; font-weight: bold; font-size: 10px; }
+        .pill-ok { background: #14532d; color: #bbf7d0; padding: 2px 6px; border-radius: 4px; font-size: 10px; }
+        tr.alert-row { background: rgba(127, 29, 29, 0.28); }
+        .note { font-size: 11px; color: #94a3b8; margin-top: 6px; }
+
+        /* Real-time toast notifications */
+        #toastContainer { position: fixed; top: 16px; right: 16px; z-index: 9999; width: 350px; max-width: calc(100vw - 32px); display: flex; flex-direction: column; gap: 8px; }
+        .toast { background: #1e293b; border-left: 5px solid #38bdf8; border-radius: 8px; padding: 12px 14px; box-shadow: 0 10px 25px rgba(0,0,0,0.55); font-size: 12px; }
+        .toast.CRITICAL { border-left-color: #ef4444; background: #450a0a; color: #fecaca; }
+        .toast.HIGH { border-left-color: #f97316; background: #431407; color: #fed7aa; }
+        .toast.MEDIUM { border-left-color: #eab308; background: #422006; color: #fef08a; }
+        .toast.INFO { border-left-color: #22c55e; background: #0f172a; color: #e2e8f0; }
+        .toast-title { font-weight: bold; margin-bottom: 3px; font-size: 13px; }
+        .toast-meta { font-size: 11px; opacity: 0.9; }
+    </style>
+</head>
+<body>
+    <div id="toastContainer"></div>
+
+    <div class="topbar">
+        <h1>MedShield Breach Monitor &amp; Forensics (Admin)</h1>
+        <div>
+            <button id="notifBtn" class="warn" onclick="markNotificationsRead()">Notifications <span id="unreadBadge" class="badge-unread">0</span></button>
+            <button id="soundBtn" class="filter" onclick="toggleSound()">Sound Alerts: OFF</button>
+            <a class="btn" href="/records">Open EHR</a>
+            <a class="btn ok" href="/api/export_audit">Download Audit CSV</a>
+            <a class="btn danger" href="/logout">Logout</a>
+        </div>
+    </div>
+
+    <div id="verdictBox" class="verdict SAFE">
+        <h2 id="verdictTitle">Checking live security status...</h2>
+        <p id="verdictSummary">Waiting for telemetry.</p>
+    </div>
+
+    <div class="kpis">
+        <div class="kpi"><div class="label">Staff Accounts</div><div class="val" id="kStaff">0</div></div>
+        <div class="kpi warn"><div class="label">Breached Staff Emails</div><div class="val" id="kBreached">0</div></div>
+        <div class="kpi"><div class="label">Patient Records</div><div class="val" id="kPatients">0</div></div>
+        <div class="kpi warn"><div class="label">Wrong Password Tries</div><div class="val" id="kWrongPwd">0</div></div>
+        <div class="kpi"><div class="label">Charts Viewed</div><div class="val" id="kViews">0</div></div>
+        <div class="kpi warn"><div class="label">Attacks Blocked</div><div class="val" id="kBlockedAttacks">0</div></div>
+        <div class="kpi crit"><div class="label">Breach Alerts</div><div class="val" id="kBreachAlerts">0</div></div>
+        <div class="kpi crit"><div class="label">Blocked IPs</div><div class="val" id="kBlocked">0</div></div>
+    </div>
+
+    <!-- Real-Time Login & Incorrect Password Activity -->
+    <div class="card">
+        <h3>Live Login Activity &amp; Incorrect Password Tracker</h3>
+        <div class="filter-row">
+            <button class="filter active" id="fAll" onclick="setLoginFilter('ALL')">All Attempts</button>
+            <button class="filter" id="fSuccess" onclick="setLoginFilter('SUCCESS')">Success Only</button>
+            <button class="filter" id="fFailed" onclick="setLoginFilter('FAILED')">Incorrect Password / Failed Only</button>
+            <input type="text" id="loginSearch" class="search" placeholder="Filter by email, name, IP, or reason..." oninput="renderLoginTable()">
+        </div>
+        <div class="scroll">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Time</th>
+                        <th>Email Entered</th>
+                        <th>Name / Role</th>
+                        <th>IP Address</th>
+                        <th>Status</th>
+                        <th>Reason / Attempt</th>
+                        <th>Password Info</th>
+                    </tr>
+                </thead>
+                <tbody id="logsBody"></tbody>
+            </table>
+        </div>
+        <div class="note">Security note: raw passwords are never stored or displayed in logs; only failure reason and character length are recorded.</div>
+    </div>
+
+    <!-- Live Patient Data Access Audit ("What They Accessed") -->
+    <div class="card">
+        <h3>Patient Record Access Audit Log (Who Accessed What Details?)</h3>
+        <div class="scroll">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Time</th>
+                        <th>Staff (Role)</th>
+                        <th>IP</th>
+                        <th>Patient / Target</th>
+                        <th>Exact Data / Fields Accessed</th>
+                        <th>Access Level</th>
+                        <th>Action</th>
+                    </tr>
+                </thead>
+                <tbody id="auditBody"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Real-Time Admin Notification Feed -->
+    <div class="card">
+        <h3>Real-Time Admin Notification Feed</h3>
+        <div class="scroll">
+            <table>
+                <thead><tr><th>Time</th><th>Severity</th><th>Event</th><th>Actor</th><th>Target</th><th>IP</th><th>Details</th></tr></thead>
+                <tbody id="notifBody"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="card">
+        <h3>Breach Attempts &amp; Forensics Log</h3>
+        <div class="scroll">
+            <table>
+                <thead><tr><th>Time</th><th>IP Address</th><th>Actor / Email</th><th>Target</th><th>Attack Type</th><th>Outcome</th><th>Detail</th></tr></thead>
+                <tbody id="eventsBody"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="grid">
+        <div class="card">
+            <h3>File Integrity Monitor (SHA-256)</h3>
+            <table>
+                <thead><tr><th>File</th><th>Status</th><th>Baseline</th><th>Current</th></tr></thead>
+                <tbody id="fimBody"></tbody>
+            </table>
+            <div style="margin-top:10px;">
+                <button class="warn" onclick="testTamper()">Simulate File Tamper</button>
+                <button class="ok" onclick="restorePatients()">Restore Clean Data</button>
+                <button onclick="resetFim()">Accept Current Baseline</button>
+            </div>
+        </div>
+
+        <div class="card">
+            <h3>Active Prevention (Blocked IPs &amp; Locked Users)</h3>
+            <div style="font-size:12px; color:#94a3b8; margin-bottom:4px;">Blocked IPs:</div>
+            <ul id="blockedList" style="margin:4px 0 10px 18px; font-size:13px;"><li>None</li></ul>
+            <div style="font-size:12px; color:#94a3b8; margin-bottom:4px;">Suspended Staff Accounts:</div>
+            <ul id="lockedList" style="margin:4px 0 0 18px; font-size:13px;"><li>None</li></ul>
+        </div>
+    </div>
+
+    <div class="grid">
+        <div class="card">
+            <h3>Live Security Alerts</h3>
+            <div class="scroll">
+                <table>
+                    <thead><tr><th>Time</th><th>Severity</th><th>Category</th><th>Details</th></tr></thead>
+                    <tbody id="alertsBody"></tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="card">
+            <h3>100 Staff &amp; Doctor Breach Exposure Monitor</h3>
+            <input type="text" id="staffSearch" class="search" style="margin-bottom:10px;" placeholder="Filter name, role, email, or BREACHED..." oninput="renderStaffTable()">
+            <div class="scroll">
+                <table>
+                    <thead><tr><th>ID</th><th>Name</th><th>Email</th><th>Role</th><th>Breach Status</th><th>Action</th></tr></thead>
+                    <tbody id="staffBody"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let cachedStaff = [];
+        let cachedLoginLogs = [];
+        let loginFilter = 'ALL';
+        let initializedNotifs = false;
+        let lastSeenNotifId = 0;
+        let unreadCount = 0;
+        let soundEnabled = false;
+
+        function esc(str) {
+            return String(str ?? "").replace(/[&<>"']/g, c => ({
+                "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+            }[c]));
+        }
+
+        function setLoginFilter(mode) {
+            loginFilter = mode;
+            document.getElementById('fAll').classList.toggle('active', mode === 'ALL');
+            document.getElementById('fSuccess').classList.toggle('active', mode === 'SUCCESS');
+            document.getElementById('fFailed').classList.toggle('active', mode === 'FAILED');
+            renderLoginTable();
+        }
+
+        function toggleSound() {
+            soundEnabled = !soundEnabled;
+            const btn = document.getElementById('soundBtn');
+            btn.textContent = soundEnabled ? 'Sound Alerts: ON' : 'Sound Alerts: OFF';
+            btn.classList.toggle('active', soundEnabled);
+            if (soundEnabled) playBeep(660, 120);
+        }
+
+        function playBeep(freq, durationMs) {
+            if (!soundEnabled) return;
+            try {
+                const ctx = new (window.AudioContext || window.webkitAudioContext)();
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.value = freq || 880;
+                gain.gain.value = 0.08;
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                osc.start();
+                setTimeout(() => { osc.stop(); ctx.close(); }, durationMs || 180);
+            } catch (_) {}
+        }
+
+        function showToast(n) {
+            const container = document.getElementById('toastContainer');
+            const div = document.createElement('div');
+            div.className = `toast ${esc(n.severity)}`;
+            div.innerHTML = `
+                <div class="toast-title">[${esc(n.severity)}] ${esc(n.title)}</div>
+                <div><strong>Who:</strong> ${esc(n.actor)} (${esc(n.ip)})</div>
+                <div><strong>Target:</strong> ${esc(n.target)}</div>
+                <div class="toast-meta">${esc(n.detail)} &bull; ${esc(n.time)}</div>
+            `;
+            container.prepend(div);
+            setTimeout(() => div.remove(), 7500);
+        }
+
+        function markNotificationsRead() {
+            unreadCount = 0;
+            document.getElementById('unreadBadge').textContent = '0';
+        }
+
+        function renderLoginTable() {
+            const q = document.getElementById('loginSearch').value.trim().toLowerCase();
+            const rows = cachedLoginLogs.filter(l => {
+                if (loginFilter === 'SUCCESS' && l.status !== 'SUCCESS') return false;
+                if (loginFilter === 'FAILED' && l.status === 'SUCCESS') return false;
+                if (!q) return true;
+                return `${l.email} ${l.name} ${l.role} ${l.ip} ${l.status} ${l.reason}`.toLowerCase().includes(q);
+            });
+            document.getElementById('logsBody').innerHTML = rows.length
+                ? rows.map(l => `
+                    <tr class="${l.status !== 'SUCCESS' || l.breached_flag ? 'alert-row' : ''}">
+                        <td>${esc(l.time)}</td>
+                        <td><strong>${esc(l.email)}</strong></td>
+                        <td>${esc(l.name)} (${esc(l.role)})</td>
+                        <td><code>${esc(l.ip)}</code></td>
+                        <td class="${esc(l.status)}">${esc(l.status)}</td>
+                        <td>${esc(l.reason)}</td>
+                        <td><code>${esc(l.pwd_hint)}</code></td>
+                    </tr>
+                `).join("")
+                : '<tr><td colspan="7" style="color:#94a3b8;">No matching login attempts.</td></tr>';
+        }
+
+        function renderStaffTable() {
+            const q = document.getElementById("staffSearch").value.trim().toLowerCase();
+            const rows = cachedStaff.filter(s => {
+                if (!q) return true;
+                const w = s.breached ? "breached leaked exposed" : "clean safe";
+                return `${s.staff_id} ${s.name} ${s.email} ${s.role} ${s.department} ${s.source} ${w}`.toLowerCase().includes(q);
+            });
+            document.getElementById("staffBody").innerHTML = rows.map(s => `
+                <tr>
+                    <td>${esc(s.staff_id)}</td>
+                    <td>${esc(s.name)}</td>
+                    <td>${esc(s.email)}</td>
+                    <td>${esc(s.role)}</td>
+                    <td>${s.breached ? `<span class="pill-bad">EXPOSED</span> <span style="font-size:10px;color:#fca5a5;">${esc(s.source)}</span>` : `<span class="pill-ok">CLEAN</span>`}</td>
+                    <td>${s.locked
+                        ? `<button class="ok" onclick="unlockUser('${esc(s.email)}')">Restore</button>`
+                        : `<button class="danger" onclick="lockUser('${esc(s.email)}')">Lock</button>`
+                    }</td>
+                </tr>
+            `).join("");
+        }
+
+        async function refreshData() {
+            const res = await fetch('/api/status');
+            if (res.status === 401 || res.status === 403) {
+                window.location = '/login?next=/dashboard';
+                return;
+            }
+            const data = await res.json();
+
+            const vb = document.getElementById('verdictBox');
+            vb.className = 'verdict ' + data.verdict.level;
+            document.getElementById('verdictTitle').textContent = data.verdict.title;
+            document.getElementById('verdictSummary').textContent = data.verdict.summary;
+
+            document.getElementById('kStaff').textContent = data.counts.staff;
+            document.getElementById('kBreached').textContent = data.counts.breached_staff;
+            document.getElementById('kPatients').textContent = data.counts.patients;
+            document.getElementById('kWrongPwd').textContent = data.counts.wrong_passwords;
+            document.getElementById('kViews').textContent = data.counts.patient_views;
+            document.getElementById('kBlockedAttacks').textContent = data.counts.blocked_attacks;
+            document.getElementById('kBreachAlerts').textContent = data.counts.breach_alerts;
+            document.getElementById('kBlocked').textContent = data.counts.blocked_ips;
+
+            // Real-time toast notifications for new events
+            if (!initializedNotifs) {
+                lastSeenNotifId = data.latest_notif_id || 0;
+                initializedNotifs = true;
+            } else if ((data.latest_notif_id || 0) > lastSeenNotifId) {
+                const newItems = data.admin_notifications
+                    .filter(n => n.id > lastSeenNotifId)
+                    .sort((a, b) => a.id - b.id);
+                lastSeenNotifId = data.latest_notif_id;
+                unreadCount += newItems.length;
+                document.getElementById('unreadBadge').textContent = unreadCount;
+                newItems.slice(-4).forEach(showToast);
+                if (newItems.some(n => n.severity === 'CRITICAL' || n.severity === 'HIGH')) {
+                    playBeep(920, 220);
+                } else {
+                    playBeep(520, 90);
+                }
+            }
+
+            document.getElementById('notifBody').innerHTML = data.admin_notifications.length
+                ? data.admin_notifications.map(n => `
+                    <tr class="${n.severity === 'CRITICAL' || n.severity === 'HIGH' ? 'alert-row' : ''}">
+                        <td>${esc(n.time)}</td>
+                        <td class="${esc(n.severity)}">${esc(n.severity)}</td>
+                        <td><strong>${esc(n.title)}</strong></td>
+                        <td>${esc(n.actor)}</td>
+                        <td><code>${esc(n.target)}</code></td>
+                        <td><code>${esc(n.ip)}</code></td>
+                        <td>${esc(n.detail)}</td>
+                    </tr>
+                `).join("")
+                : '<tr><td colspan="7" style="color:#94a3b8;">No notifications yet.</td></tr>';
+
+            document.getElementById('eventsBody').innerHTML = data.breach_events.length
+                ? data.breach_events.map(e => `
+                    <tr>
+                        <td>${esc(e.time)}</td>
+                        <td><code>${esc(e.ip)}</code></td>
+                        <td>${esc(e.actor)}</td>
+                        <td><code>${esc(e.target)}</code></td>
+                        <td>${esc(e.attack_type)}</td>
+                        <td class="${esc(e.outcome)}-tag">${esc(e.outcome)}</td>
+                        <td>${esc(e.detail)}</td>
+                    </tr>
+                `).join("")
+                : '<tr><td colspan="7" style="color:#94a3b8;">No breach attempts recorded yet.</td></tr>';
+
+            document.getElementById('fimBody').innerHTML = Object.values(data.fim).map(item => `
+                <tr>
+                    <td>${esc(item.file)}</td>
+                    <td class="${item.status === 'INTACT' ? 'status-ok' : 'status-bad'}">${esc(item.status)}</td>
+                    <td><code>${esc(item.baseline_hash)}</code></td>
+                    <td><code>${esc(item.current_hash)}</code></td>
+                </tr>
+            `).join("");
+
+            document.getElementById('blockedList').innerHTML = data.blocked_ips.length === 0
+                ? '<li>No IPs blocked</li>'
+                : data.blocked_ips.map(ip => `<li><strong>${esc(ip)}</strong> <button class="danger" onclick="unblock('${esc(ip)}')">Unblock</button></li>`).join("");
+
+            document.getElementById('lockedList').innerHTML = data.revoked_users.length === 0
+                ? '<li>No accounts locked</li>'
+                : data.revoked_users.map(u => `<li><strong>${esc(u)}</strong> <button class="ok" onclick="unlockUser('${esc(u)}')">Restore</button></li>`).join("");
+
+            document.getElementById('alertsBody').innerHTML = data.alerts.map(a =>
+                `<tr><td>${esc(a.time)}</td><td class="${esc(a.severity)}">${esc(a.severity)}</td><td>${esc(a.category)}</td><td>${esc(a.message)}</td></tr>`
+            ).join("");
+
+            document.getElementById('auditBody').innerHTML = data.patient_access_logs.length
+                ? data.patient_access_logs.map(l => `
+                    <tr class="${l.is_alert ? 'alert-row' : ''}">
+                        <td>${esc(l.time)}</td>
+                        <td>${esc(l.name)} (${esc(l.role)})</td>
+                        <td><code>${esc(l.ip)}</code></td>
+                        <td><strong>${esc(l.patient_id)}</strong><br><span style="color:#94a3b8;">${esc(l.patient_name)}</span></td>
+                        <td>${esc(l.fields_accessed)}</td>
+                        <td>${esc(l.access_level)}</td>
+                        <td><button class="danger" onclick="lockUser('${esc(l.email)}')">Lock</button></td>
+                    </tr>
+                `).join("")
+                : '<tr><td colspan="7" style="color:#94a3b8;">No patient record activity yet.</td></tr>';
+
+            cachedLoginLogs = data.login_logs;
+            renderLoginTable();
+
+            cachedStaff = data.staff_overview;
+            renderStaffTable();
+        }
+
+        async function postJson(url, body) {
+            await fetch(url, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(body || {})
+            });
+            refreshData();
+        }
+
+        const unblock = ip => postJson('/api/unblock', { ip });
+        const lockUser = email => postJson('/api/lock_user', { email });
+        const unlockUser = email => postJson('/api/unlock_user', { email });
+        const resetFim = () => postJson('/api/reset_fim');
+        const testTamper = () => postJson('/api/test_tamper');
+        const restorePatients = () => postJson('/api/restore_patients');
+
+        refreshData();
+        setInterval(refreshData, 2000);
+    </script>
+</body>
+</html>

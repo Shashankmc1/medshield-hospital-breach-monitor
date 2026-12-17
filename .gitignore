@@ -1,0 +1,4 @@
+__pycache__/
+*.pyc
+data/demo_staff_logins.txt
+data/security_audit.log

@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Patient Directory - MedShield EHR</title>
+    <style>
+        body { font-family: Arial, sans-serif; background: #0f172a; color: #f8fafc; padding: 24px 30px; margin: 0; }
+        .header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #334155; padding-bottom: 14px; flex-wrap: wrap; gap: 12px; }
+        .header h2 { margin: 0; color: #38bdf8; }
+        .meta { font-size: 13px; color: #94a3b8; margin-top: 4px; }
+        .btn { padding: 8px 14px; background: #ef4444; color: white; text-decoration: none; border-radius: 6px; font-size: 13px; border: none; cursor: pointer; display: inline-block; }
+        .btn.dash { background: #10b981; margin-right: 8px; }
+        .btn.view { background: #0284c7; padding: 6px 10px; font-size: 12px; }
+        .banner { background: #1e3a5f; border: 1px solid #0284c7; color: #bae6fd; padding: 10px 14px; border-radius: 6px; margin-top: 16px; font-size: 13px; }
+        .toolbar { display: flex; gap: 10px; margin-top: 16px; flex-wrap: wrap; align-items: center; }
+        input[type="text"], select { padding: 9px 12px; background: #1e293b; border: 1px solid #334155; color: #f8fafc; border-radius: 6px; font-size: 13px; }
+        input[type="text"] { width: 320px; }
+        table { width: 100%; border-collapse: collapse; margin-top: 16px; background: #1e293b; font-size: 13px; border-radius: 8px; overflow: hidden; }
+        th, td { padding: 10px 12px; border-bottom: 1px solid #334155; text-align: left; }
+        th { background: #0c4a6e; color: #e0f2fe; }
+        tbody tr { cursor: pointer; transition: background 0.15s; }
+        tbody tr:hover { background: #273549; }
+        .pill { padding: 3px 8px; border-radius: 999px; font-size: 11px; font-weight: bold; }
+        .sev-Critical { background: #7f1d1d; color: #fecaca; }
+        .sev-Moderate { background: #713f12; color: #fef08a; }
+        .sev-Stable { background: #14532d; color: #bbf7d0; }
+        .sev-Outpatient { background: #1e3a8a; color: #bfdbfe; }
+        .pager { display: flex; justify-content: space-between; align-items: center; margin-top: 16px; font-size: 13px; color: #cbd5e1; }
+        .pager a { color: #38bdf8; text-decoration: none; padding: 6px 12px; background: #1e293b; border: 1px solid #334155; border-radius: 5px; margin-left: 6px; }
+        .pager .disabled { opacity: 0.4; pointer-events: none; }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <div>
+            <h2>Electronic Health Records (EHR)</h2>
+            <div class="meta">
+                Signed in as <strong>{{ name }}</strong> | Role: <strong>{{ role }}</strong> ({{ department }}) |
+                Database: <strong>{{ total_all }}</strong> patients
+            </div>
+        </div>
+        <div>
+            <a href="/dashboard" target="_blank" class="btn dash">Security Dashboard</a>
+            <a href="/logout" class="btn">Logout</a>
+        </div>
+    </div>
+
+    <div class="banner">
+        <strong>Audit Notice:</strong> Click any patient row to open their full Photo ID &amp; Medical Profile.
+        Every search and profile view notifies the Admin dashboard in real time. Opening 5+ records within
+        30 seconds triggers an <strong>Insider Data Exfiltration</strong> breach alert.
+    </div>
+
+    <form class="toolbar" method="GET" action="/records">
+        <input type="text" name="q" value="{{ q }}" placeholder="Search ID, name, doctor, blood group...">
+        <select name="ward">
+            <option value="">All Wards</option>
+            {% for w in wards %}
+            <option value="{{ w }}" {% if w == ward_filter %}selected{% endif %}>{{ w }}</option>
+            {% endfor %}
+        </select>
+        <button type="submit" class="btn view" style="padding:9px 14px;">Search / Filter</button>
+        {% if q or ward_filter %}
+        <a href="/records" class="btn" style="background:#475569;">Reset</a>
+        {% endif %}
+    </form>
+
+    <table>
+        <thead>
+            <tr>
+                <th>ID</th>
+                <th>Patient Name</th>
+                <th>Age / Sex</th>
+                <th>Blood</th>
+                <th>Severity</th>
+                <th>Diagnosis (RBAC)</th>
+                <th>Ward &amp; Room</th>
+                <th>Attending Doctor</th>
+                <th>Action</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for p in patients %}
+            <tr onclick="window.location='/patient/{{ p.patient_id }}'">
+                <td><strong>{{ p.patient_id }}</strong></td>
+                <td>{{ p.name }}</td>
+                <td>{{ p.age }} / {{ p.gender[0] }}</td>
+                <td>{{ p.blood_group }}</td>
+                <td><span class="pill sev-{{ p.severity }}">{{ p.severity }}</span></td>
+                <td>{{ p.diagnosis }}</td>
+                <td>{{ p.ward }} ({{ p.room_no }})</td>
+                <td>{{ p.attending_doctor }}</td>
+                <td><a class="btn view" href="/patient/{{ p.patient_id }}" onclick="event.stopPropagation()">View Details &rarr;</a></td>
+            </tr>
+            {% else %}
+            <tr><td colspan="9" style="text-align:center; padding:24px; color:#94a3b8;">No matching patient records found.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    <div class="pager">
+        <div>Showing <strong>{{ start_idx }}&ndash;{{ end_idx }}</strong> of <strong>{{ total_filtered }}</strong> matching patients (Page {{ page }} of {{ total_pages }})</div>
+        <div>
+            <a href="/records?page={{ page - 1 }}&q={{ q|urlencode }}&ward={{ ward_filter|urlencode }}" class="{% if page <= 1 %}disabled{% endif %}">&larr; Prev</a>
+            <a href="/records?page={{ page + 1 }}&q={{ q|urlencode }}&ward={{ ward_filter|urlencode }}" class="{% if page >= total_pages %}disabled{% endif %}">Next &rarr;</a>
+        </div>
+    </div>
+</body>
+</html>

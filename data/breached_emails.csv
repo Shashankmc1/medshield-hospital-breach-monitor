@@ -1,0 +1,13 @@
+email,breach_source,exposed_field,risk_level
+nurse.priya@hospital.org,2025_HealthPortal_Leak,"email,password",HIGH
+nikhil.banerjee@hospital.org,2025_HealthPortal_Leak,"email,password",HIGH
+nitin.gupta@hospital.org,ThirdParty_Vendor_Dump,"email,password",HIGH
+sunita.iyer@hospital.org,DarkWeb_ComboList_Mock,"email,password",HIGH
+neha.menon@hospital.org,ThirdParty_Vendor_Dump,"email,password",HIGH
+ananya.chauhan@hospital.org,ThirdParty_Vendor_Dump,"email,password",CRITICAL
+sonal.iyer@hospital.org,Legacy_Payroll_Leak,"email,password",CRITICAL
+pranav.gupta@hospital.org,Legacy_Payroll_Leak,"email,password",CRITICAL
+mira.chatterjee@hospital.org,DarkWeb_ComboList_Mock,"email,password",HIGH
+manoj.chauhan@hospital.org,DarkWeb_ComboList_Mock,"email,password",CRITICAL
+riya.patel@hospital.org,Phishing_Campaign_2025,"email,password",CRITICAL
+swati.hegde@hospital.org,Phishing_Campaign_2025,"email,password",CRITICAL
